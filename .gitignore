@@ -1,0 +1,23 @@
+.build/
+build/
+.claude/
+.DS_Store
+
+# Claude Code personal config (not shared with team)
+.claude/settings.local.json
+CLAUDE.local.md
+.sd0x/
+.claude/scripts/
+
+# Spectra app data
+.spectra/
+
+# 打包產物
+dist/
+
+# 只留在本機的開發設定與筆記
+CLAUDE.md
+.spectra.yaml
+docs/spectra/
+docs/ui-ia.md
+docs/screens/
