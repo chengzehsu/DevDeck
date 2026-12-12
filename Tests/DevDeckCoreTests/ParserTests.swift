@@ -126,6 +126,13 @@ import Testing
         #expect(QuotaPace.elapsed(window(used: 0, remaining: fiveHours * 2), length: fiveHours, now: now) == 0)
     }
 
+    @Test func weeklyForecastWaitsForAFullDay() {
+        let week: TimeInterval = 7 * 86400
+        // 重設後不到 3 小時用掉 5%：這段速度含不到睡眠，不能拿來推整週
+        #expect(QuotaPace.exhaustion(window(used: 5, remaining: 594_812), length: week, now: now) == nil)
+        #expect(QuotaPace.exhaustion(window(used: 30, remaining: week - 86400), length: week, now: now) != nil)
+    }
+
     @Test func projectsRunningOutOnlyWhenBurningFasterThanTheClock() throws {
         // 過了 1 小時用掉 50% → 再 1 小時用完
         let fast = window(used: 50, remaining: 4 * 3600)

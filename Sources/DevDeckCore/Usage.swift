@@ -53,8 +53,9 @@ public enum QuotaPace {
     public static func exhaustion(_ window: QuotaWindow, length: TimeInterval, now: Date) -> Date? {
         let remaining = window.resetsAt.timeIntervalSince(now)
         let spent = length - remaining
-        // 剛開始幾分鐘的速度沒有代表性
-        guard remaining > 0, spent >= 600, window.used > 0, !isExhausted(window, now: now) else { return nil }
+        // 剛開始的速度沒有代表性：短視窗等 10 分鐘；跨日的視窗等滿 1 天，不然等於假設整週不睡覺
+        let warmup: TimeInterval = length > 86400 ? 86400 : 600
+        guard remaining > 0, spent >= warmup, window.used > 0, !isExhausted(window, now: now) else { return nil }
         let left = max(0, 100 - window.used) / (window.used / spent)
         return left < remaining ? now.addingTimeInterval(left) : nil
     }
