@@ -192,7 +192,7 @@ struct NetworkList: View {
                 total("arrow.up", "上傳", up)
             }
             .padding(.horizontal, 8)
-            Text("上面是整台 Mac；下面只列查得到程式的流量")
+            Text("上面整台 Mac 是每秒；下面各程式是 5 秒平均，只列查得到的")
                 .font(.system(size: 10)).foregroundStyle(Theme.textMuted)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 8)

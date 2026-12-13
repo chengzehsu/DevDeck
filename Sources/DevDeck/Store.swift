@@ -117,6 +117,7 @@ final class Store: ObservableObject {
     private var focused: [String: Date] = [:]
     private var panelVisible = false
     private var loops: [Task<Void, Never>] = []
+    private var totalTracker = RateTracker()
 
     init() { start() }
 
@@ -166,6 +167,24 @@ final class Store: ObservableObject {
                 }
             }
         })
+        // 整機網速：每秒讀一次網卡計數（很輕），和活動監視器一樣是 1 秒的瞬間值
+        loops.append(Task { [weak self] in
+            var extra: String?
+            var extraAt = -100.0
+            while !Task.isCancelled {
+                guard let self else { return }
+                if self.panelVisible {
+                    let uptime = ProcessInfo.processInfo.systemUptime
+                    let refresh = uptime - extraAt > 30
+                    let reading = await Task.detached { (Sources.interfaceCounters(), refresh ? Sources.extraInterface() : nil) }.value
+                    if refresh { extra = reading.1; extraAt = uptime }
+                    self.addTotal(reading.0, extra: extra, at: ProcessInfo.processInfo.systemUptime)
+                } else {
+                    self.totalTracker.reset()
+                }
+                try? await Task.sleep(for: .seconds(1))
+            }
+        })
         // 重量：面板開著時快，關著時只為了追蹤伺服器有沒有人用
         loops.append(Task { [weak self] in
             var idleTicks = 0
@@ -201,6 +220,7 @@ final class Store: ObservableObject {
             traffic = []
             downHistory = []
             upHistory = []
+            totalTracker.reset()
             trafficMeasured = false
             trafficUnreadable = false
         }
@@ -218,7 +238,20 @@ final class Store: ObservableObject {
         apply(shot)
     }
 
-    /// 獨立於其他取樣：一次要好幾秒，不能擋住清單和清理
+    private func addTotal(_ counters: [InterfaceCounters]?, extra: String?, at: Double) {
+        guard panelVisible else { return }
+        guard let counters else {
+            totalTracker.reset()
+            downHistory = []
+            upHistory = []
+            return
+        }
+        guard let rate = totalTracker.add(counters, extra: extra, at: at) else { return }
+        downHistory = Array((downHistory + [rate.down]).suffix(60))
+        upHistory = Array((upHistory + [rate.up]).suffix(60))
+    }
+
+    /// 各程式的流量：獨立於其他取樣，一次要好幾秒，不能擋住清單和清理
     private func measureNetwork() async {
         let opened = openCount
         // 第一次量短一點，打開面板不用等太久；之後和活動監視器一樣 5 秒
@@ -230,8 +263,6 @@ final class Store: ObservableObject {
             // 舊數字留著會被當成現在的
             trafficUnreadable = true
             traffic = []
-            downHistory = []
-            upHistory = []
             return
         }
         trafficUnreadable = false
@@ -244,8 +275,6 @@ final class Store: ObservableObject {
                                                   down: down, up: up) : nil
         }
         .sorted { $0.down + $0.up > $1.down + $1.up }
-        downHistory = Array((downHistory + [sample.down]).suffix(30))
-        upHistory = Array((upHistory + [sample.up]).suffix(30))
     }
 
     func apply(_ shot: Snapshotted) {

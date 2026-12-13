@@ -61,3 +61,20 @@ public enum NetworkAccounting {
         ["-P", "-d", "-x", "-n", "-t", "external", "-J", "bytes_in,bytes_out", "-L", "2", "-s", String(seconds)]
     }
 }
+
+/// 每秒讀一次網卡計數，和上一次比，算出整機網速（和活動監視器一樣是 1 秒的瞬間值）
+public struct RateTracker: Sendable {
+    private var last: (counters: [InterfaceCounters], at: Double)?
+
+    public init() {}
+
+    public mutating func reset() { last = nil }
+
+    /// `at` 要用單調時鐘的秒數。第一次、或時間沒往前走時回 nil
+    public mutating func add(_ counters: [InterfaceCounters], extra: String?,
+                             at: Double) -> (down: Double, up: Double)? {
+        defer { last = (counters, at) }
+        guard let last, at > last.at else { return nil }
+        return NetworkAccounting.rate(from: last.counters, to: counters, seconds: at - last.at, alsoCounting: extra)
+    }
+}

@@ -103,3 +103,30 @@ import Testing
         #expect(NetworkAccounting.extraInterface(forDefault: nil) == nil)
     }
 }
+
+@Suite struct RateTrackerTests {
+    private func en0(_ received: UInt64, _ sent: UInt64) -> [InterfaceCounters] {
+        [InterfaceCounters(name: "en0", received: received, sent: sent)]
+    }
+
+    @Test func needsTwoReadingsAndUsesTheRealElapsedTime() {
+        var tracker = RateTracker()
+        #expect(tracker.add(en0(1000, 0), extra: nil, at: 10) == nil)
+        let rate = tracker.add(en0(3000, 500), extra: nil, at: 11.5)
+        #expect(rate?.down == 2000 / 1.5)
+        #expect(rate?.up == 500 / 1.5)
+    }
+
+    @Test func resetForgetsThePreviousReading() {
+        var tracker = RateTracker()
+        _ = tracker.add(en0(0, 0), extra: nil, at: 0)
+        tracker.reset()
+        #expect(tracker.add(en0(9_999, 0), extra: nil, at: 1) == nil)
+    }
+
+    @Test func aClockThatDidNotAdvanceGivesNothing() {
+        var tracker = RateTracker()
+        _ = tracker.add(en0(0, 0), extra: nil, at: 5)
+        #expect(tracker.add(en0(100, 0), extra: nil, at: 5) == nil)
+    }
+}

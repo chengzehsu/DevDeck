@@ -230,11 +230,16 @@ enum Sources {
         Shell.run("/bin/launchctl", ["list"]).flatMap { $0.isEmpty ? nil : Parsers.servicePIDs(fromLaunchctl: $0) }
     }
 
+    /// 預設路由走的不是 en* 時，要多算的那張網卡
+    static func extraInterface() -> String? {
+        Shell.run("/sbin/route", ["-n", "get", "default"], timeout: 3)
+            .flatMap { NetworkAccounting.extraInterface(forDefault: NetworkAccounting.defaultInterface(fromRoute: $0)) }
+    }
+
     /// 整台和各程式的每秒位元組，量的是同一段時間，清單才不會比總量大。取樣本身要花 seconds 秒。
     static func network(seconds: UInt64) -> NetworkSample? {
         let before = interfaceCounters()
-        let extra = Shell.run("/sbin/route", ["-n", "get", "default"], timeout: 3)
-            .flatMap { NetworkAccounting.extraInterface(forDefault: NetworkAccounting.defaultInterface(fromRoute: $0)) }
+        let extra = extraInterface()
         let start = Date()
         guard let out = Shell.run("/usr/bin/nettop", NetworkAccounting.nettopArguments(seconds: seconds),
                                   timeout: TimeInterval(seconds) + 20),
@@ -248,7 +253,7 @@ enum Sources {
     }
 
     /// 注意：系統給一般程式的計數只有低 32 位元、以 1 KB 為單位（2026-12-11 和 netstat 對照過），要處理繞回
-    private static func interfaceCounters() -> [InterfaceCounters]? {
+    static func interfaceCounters() -> [InterfaceCounters]? {
         var mib: [Int32] = [CTL_NET, PF_ROUTE, 0, 0, NET_RT_IFLIST2, 0]
         var size = 0
         guard sysctl(&mib, 6, nil, &size, nil, 0) == 0, size > 0 else { return nil }
