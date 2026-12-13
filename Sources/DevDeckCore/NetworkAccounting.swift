@@ -1,3 +1,5 @@
+import Foundation
+
 public struct InterfaceCounters: Equatable, Sendable {
     public var name: String
     public var received: UInt64
@@ -11,17 +13,34 @@ public struct InterfaceCounters: Equatable, Sendable {
 public enum NetworkAccounting {
     /// 每秒位元組。只算實體網卡（Wi-Fi、有線、USB 分享都叫 en*）：
     /// lo0 是本機流量，utun（VPN）和 bridge 會和 en* 重複計算
+    /// `alsoCounting`：預設路由走的不是 en*（例如手機以 USB 分享的虛擬網卡）時，把它也算進來
     public static func rate(from before: [InterfaceCounters], to after: [InterfaceCounters],
-                            seconds: Double) -> (down: Double, up: Double) {
+                            seconds: Double, alsoCounting extra: String? = nil) -> (down: Double, up: Double) {
         guard seconds > 0 else { return (0, 0) }
         var down: UInt64 = 0
         var up: UInt64 = 0
-        for now in after where now.name.hasPrefix("en") {
+        for now in after where now.name.hasPrefix("en") || now.name == extra {
             guard let then = before.first(where: { $0.name == now.name }) else { continue }
             down += delta(then.received, now.received)
             up += delta(then.sent, now.sent)
         }
         return (Double(down) / seconds, Double(up) / seconds)
+    }
+
+    /// `route -n get default` 輸出裡的 `interface: xxx`
+    public static func defaultInterface(fromRoute output: String) -> String? {
+        for line in output.split(separator: "\n") {
+            let parts = line.split(separator: ":", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+            if parts.count == 2, parts[0] == "interface", !parts[1].isEmpty { return parts[1] }
+        }
+        return nil
+    }
+
+    /// 預設路由的網卡不是 en*，也不是本機、VPN、橋接等會和 en* 重複計算的類型時，才額外算它
+    public static func extraInterface(forDefault name: String?) -> String? {
+        guard let name else { return nil }
+        let duplicates = ["en", "lo", "utun", "bridge", "awdl", "llw", "gif", "stf", "ap", "ipsec", "ppp"]
+        return duplicates.contains { name.hasPrefix($0) } ? nil : name
     }
 
     /// 系統給一般程式的計數可能在 4 GB 繞回 0；其他的變小當作網卡重置

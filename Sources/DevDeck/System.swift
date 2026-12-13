@@ -233,13 +233,15 @@ enum Sources {
     /// 整台和各程式的每秒位元組，量的是同一段時間，清單才不會比總量大。取樣本身要花 seconds 秒。
     static func network(seconds: UInt64) -> NetworkSample? {
         let before = interfaceCounters()
+        let extra = Shell.run("/sbin/route", ["-n", "get", "default"], timeout: 3)
+            .flatMap { NetworkAccounting.extraInterface(forDefault: NetworkAccounting.defaultInterface(fromRoute: $0)) }
         let start = Date()
         guard let out = Shell.run("/usr/bin/nettop", NetworkAccounting.nettopArguments(seconds: seconds),
                                   timeout: TimeInterval(seconds) + 20),
               NetworkAccounting.isComplete(nettop: out),
               let before, let after = interfaceCounters() else { return nil }
         let total = NetworkAccounting.rate(from: before, to: after,
-                                           seconds: Date().timeIntervalSince(start))
+                                           seconds: Date().timeIntervalSince(start), alsoCounting: extra)
         let programs = Parsers.traffic(fromNettop: out)
             .mapValues { Traffic(bytesIn: $0.bytesIn / seconds, bytesOut: $0.bytesOut / seconds) }
         return NetworkSample(down: total.down, up: total.up, programs: programs)

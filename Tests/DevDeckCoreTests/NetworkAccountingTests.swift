@@ -73,3 +73,33 @@ import Testing
         #expect(Format.tokens(999_700) == "1.0M")
     }
 }
+
+@Suite struct DefaultRouteTests {
+    private func counters(_ name: String, _ received: UInt64, _ sent: UInt64) -> InterfaceCounters {
+        InterfaceCounters(name: name, received: received, sent: sent)
+    }
+
+    @Test func trafficOnAVirtualDefaultInterfaceIsCounted() {
+        // en0 閒置，真正的流量走預設路由 feth40（feth41 是它的另一端，不能重複算）
+        let before = [counters("en0", 5000, 5000), counters("feth40", 0, 0), counters("feth41", 0, 0)]
+        let after = [counters("en0", 5000, 5000), counters("feth40", 2000, 500), counters("feth41", 500, 2000)]
+        let rate = NetworkAccounting.rate(from: before, to: after, seconds: 1, alsoCounting: "feth40")
+        #expect(rate.down == 2000 && rate.up == 500)
+        let plain = NetworkAccounting.rate(from: before, to: after, seconds: 1)
+        #expect(plain.down == 0 && plain.up == 0)
+    }
+
+    @Test func readsTheDefaultInterfaceFromRoute() {
+        let route = "   route to: default\n destination: default\n       mask: default\n    gateway: 10.0.0.1\n  interface: feth40\n      flags: <UP,GATEWAY>\n"
+        #expect(NetworkAccounting.defaultInterface(fromRoute: route) == "feth40")
+        #expect(NetworkAccounting.defaultInterface(fromRoute: "route: writing to routing socket: not in table") == nil)
+    }
+
+    @Test func onlyUnusualDefaultInterfacesAreAdded() {
+        #expect(NetworkAccounting.extraInterface(forDefault: "feth40") == "feth40")
+        for name in ["en0", "en6", "utun3", "lo0", "bridge0", "awdl0"] {
+            #expect(NetworkAccounting.extraInterface(forDefault: name) == nil)
+        }
+        #expect(NetworkAccounting.extraInterface(forDefault: nil) == nil)
+    }
+}
